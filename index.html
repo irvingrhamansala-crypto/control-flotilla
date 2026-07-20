@@ -161,17 +161,26 @@
   .bitacora-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
   .bitacora-title { font-size: 17px; margin: 0; color: var(--muted); }
 
-  .record-list { display: flex; flex-direction: column; gap: 8px; }
-  .record-row {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-    padding: 13px 15px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  }
-  .type-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
   .record-date { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
   .record-km { font-size: 13px; color: var(--muted); }
   .record-desc { font-size: 13.5px; flex: 1; min-width: 140px; }
   .record-liters { font-size: 12.5px; color: var(--muted); }
-  .record-cost { font-size: 14px; font-weight: 600; color: var(--amber); }
+  .record-cost { font-size: 14px; font-weight: 600; color: var(--text); }
+
+  .type-section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px; overflow: hidden; }
+  .type-section-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 15px; border-left: 3px solid var(--line); border-bottom: 1px solid var(--line);
+  }
+  .type-section-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .type-section-subtotal { font-size: 14px; font-weight: 600; }
+  .type-section-body { display: flex; flex-direction: column; }
+  .type-section-empty { padding: 16px 15px; color: var(--muted); font-size: 13px; }
+  .type-record-row {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 11px 15px; border-top: 1px solid var(--line);
+  }
+  .type-record-row:first-child { border-top: none; }
 
   /* Modals */
   .modal-backdrop {
@@ -222,7 +231,10 @@
     async function loadVehicles() {
       const { data, error } = await sb.from('vehicles').select('*').order('created_at', { ascending: true });
       if (error) throw error;
-      return data.map(v => ({ id: v.id, plate: v.plate, brand: v.brand, model: v.model, year: v.year, km: v.km, createdAt: v.created_at }));
+      return data.map(v => ({
+        id: v.id, plate: v.plate, brand: v.brand, model: v.model, year: v.year, km: v.km, createdAt: v.created_at,
+        policyNumber: v.policy_number, policyStart: v.policy_start, policyEnd: v.policy_end,
+      }));
     }
     async function loadRecordsFor(vehicleId) {
       const { data, error } = await sb.from('records').select('*').eq('vehicle_id', vehicleId);
@@ -233,6 +245,7 @@
       const { error } = await sb.from('vehicles').upsert({
         id: v.id, plate: v.plate, brand: v.brand, model: v.model || null,
         year: v.year || null, km: v.km || 0, created_at: v.createdAt,
+        policy_number: v.policyNumber || null, policy_start: v.policyStart || null, policy_end: v.policyEnd || null,
       });
       if (error) throw error;
     }
@@ -268,6 +281,7 @@
       gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
       calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
       car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+      shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
     };
     function icon(name, size) {
       size = size || 16;
@@ -422,7 +436,6 @@
       const v = state.vehicles.find(x => x.id === state.selectedId);
       if (!v) { state.selectedId = null; return renderDashboard(); }
       const records = state.recordsMap[v.id] || [];
-      const sorted = records.slice().sort((a, b) => b.date.localeCompare(a.date));
       const lastService = records.filter(r => r.type === 'servicio').sort((a, b) => b.date.localeCompare(a.date))[0];
       const lastFuel = records.filter(r => r.type === 'combustible').sort((a, b) => b.date.localeCompare(a.date))[0];
       const totalCost = records.reduce((s, r) => s + (Number(r.cost) || 0), 0);
@@ -458,21 +471,39 @@
             (lastFuel ? fmtDate(lastFuel.date) : 'Sin registro') + '</div></div>' +
           '<div class="summary-card"><div class="summary-label">' + icon('wrench', 13) + ' Gasto total registrado</div>' +
             '<div class="summary-value mono">' + currency(totalCost) + '</div></div>' +
+          '<div class="summary-card"><div class="summary-label">' + icon('shield', 13) + ' Póliza de seguro</div>' +
+            '<div class="summary-value mono">' + (v.policyNumber ? esc(v.policyNumber) : 'Sin póliza') + '</div>' +
+            (v.policyStart || v.policyEnd ? '<div class="summary-sub">' + (v.policyStart ? fmtDate(v.policyStart) : '—') + ' – ' + (v.policyEnd ? fmtDate(v.policyEnd) : '—') + '</div>' : '') +
+          '</div>' +
         '</div>' +
         '<div class="bitacora-header"><h2 class="f-display bitacora-title">Bitácora</h2>' +
           '<button class="btn-primary" data-action="open-add-record">' + icon('plus', 15) + ' Agregar registro</button></div>' +
-        (sorted.length === 0 ?
-          '<div class="empty-records">Sin registros todavía. Agrega el primer servicio, reparación o carga de combustible.</div>' :
-          '<div class="record-list">' + sorted.map(r => renderRecordRow(r, v.id)).join('') + '</div>')
+        Object.keys(RECORD_TYPES).map(key => renderRecordSection(key, records, v.id)).join('')
       );
     }
 
-    function renderRecordRow(r, vehicleId) {
-      const conf = RECORD_TYPES[r.type];
+    function renderRecordSection(typeKey, allRecords, vehicleId) {
+      const conf = RECORD_TYPES[typeKey];
+      const records = allRecords.filter(r => r.type === typeKey).sort((a, b) => b.date.localeCompare(a.date));
+      const subtotal = records.reduce((s, r) => s + (Number(r.cost) || 0), 0);
+      const body = records.length === 0 ?
+        '<div class="type-section-empty">Sin registros de ' + conf.label.toLowerCase() + '.</div>' :
+        records.map(r => renderTypeRecordRow(r, vehicleId)).join('');
+      return (
+        '<div class="type-section">' +
+          '<div class="type-section-header" style="border-left-color:' + conf.color + '">' +
+            '<span class="type-section-title" style="color:' + conf.color + '">' + icon(conf.icon, 15) + ' ' + conf.label + '</span>' +
+            '<span class="type-section-subtotal mono" style="color:' + conf.color + '">' + currency(subtotal) + '</span>' +
+          '</div>' +
+          '<div class="type-section-body">' + body + '</div>' +
+        '</div>'
+      );
+    }
+
+    function renderTypeRecordRow(r, vehicleId) {
       const confirming = detailUI.confirmingRecordId === r.id;
       return (
-        '<div class="record-row">' +
-          '<span class="type-chip" style="background:' + conf.dim + ';color:' + conf.color + '">' + icon(conf.icon, 13) + ' ' + conf.label + '</span>' +
+        '<div class="type-record-row">' +
           '<span class="mono record-date">' + icon('calendar', 12) + ' ' + fmtDate(r.date) + '</span>' +
           (r.km ? '<span class="mono record-km">' + Number(r.km).toLocaleString('es-MX') + ' km</span>' : '') +
           '<span class="record-desc">' + (r.description ? esc(r.description) : '<span class="muted">Sin descripción</span>') + '</span>' +
@@ -500,6 +531,11 @@
             '<div class="field-row-2">' +
               '<label class="field"><span>Año</span><input id="f-year" type="number" class="input-field mono" placeholder="2022" /></label>' +
               '<label class="field"><span>Km actual</span><input id="f-km" type="number" class="input-field mono" placeholder="45000" /></label>' +
+            '</div>' +
+            '<label class="field"><span>Núm. de póliza de seguro</span><input id="f-policy-number" class="input-field mono" placeholder="POL-00123" /></label>' +
+            '<div class="field-row-2">' +
+              '<label class="field"><span>Inicio de vigencia</span><input id="f-policy-start" type="date" class="input-field mono" /></label>' +
+              '<label class="field"><span>Vencimiento de vigencia</span><input id="f-policy-end" type="date" class="input-field mono" /></label>' +
             '</div>' +
           '</div>' +
           '<div class="modal-actions"><button class="btn-ghost" data-action="close-add-vehicle">Cancelar</button>' +
@@ -605,8 +641,14 @@
       const model = document.getElementById('f-model').value.trim();
       const year = document.getElementById('f-year').value;
       const km = document.getElementById('f-km').value;
+      const policyNumber = document.getElementById('f-policy-number').value.trim();
+      const policyStart = document.getElementById('f-policy-start').value;
+      const policyEnd = document.getElementById('f-policy-end').value;
       if (!plate || !brand) return;
-      const newVehicle = { id: uid(), plate, brand, model, year: year ? Number(year) : '', km: km ? Number(km) : 0, createdAt: new Date().toISOString() };
+      const newVehicle = {
+        id: uid(), plate, brand, model, year: year ? Number(year) : '', km: km ? Number(km) : 0, createdAt: new Date().toISOString(),
+        policyNumber: policyNumber || '', policyStart: policyStart || '', policyEnd: policyEnd || '',
+      };
       try {
         await upsertVehicle(newVehicle);
         state.showAddVehicle = false;
