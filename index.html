@@ -219,51 +219,72 @@
   </div>
   <div id="modal-root"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script>
     // ---------------------------------------------------------
-    // Supabase — datos en la nube, accesibles desde cualquier dispositivo
+    // Supabase — datos en la nube, accesibles desde cualquier dispositivo.
+    // Se habla directo con la API REST (PostgREST) por fetch: la librería
+    // supabase-js del CDN no mandaba el header apikey con este formato de
+    // llave (sb_publishable_...), así que se evita esa dependencia.
     // ---------------------------------------------------------
     const SUPABASE_URL = 'https://mztwrylnzrplmzjsxtfe.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_iuWjP5QjoCKhokXXnp438Q_A_9T7vs_';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const REST_URL = SUPABASE_URL + '/rest/v1';
+
+    async function sbFetch(path, options) {
+      options = options || {};
+      const headers = Object.assign({
+        'apikey': SUPABASE_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_KEY,
+        'Content-Type': 'application/json',
+      }, options.headers || {});
+      const res = await fetch(REST_URL + path, Object.assign({}, options, { headers }));
+      if (!res.ok) {
+        let msg = 'Error ' + res.status;
+        try { const body = await res.json(); if (body && body.message) msg = body.message; } catch (e) {}
+        throw new Error(msg);
+      }
+      if (res.status === 204) return null;
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    }
 
     async function loadVehicles() {
-      const { data, error } = await sb.from('vehicles').select('*').order('created_at', { ascending: true });
-      if (error) throw error;
+      const data = await sbFetch('/vehicles?select=*&order=created_at.asc');
       return data.map(v => ({
         id: v.id, plate: v.plate, brand: v.brand, model: v.model, year: v.year, km: v.km, createdAt: v.created_at,
         policyNumber: v.policy_number, policyStart: v.policy_start, policyEnd: v.policy_end,
       }));
     }
     async function loadRecordsFor(vehicleId) {
-      const { data, error } = await sb.from('records').select('*').eq('vehicle_id', vehicleId);
-      if (error) throw error;
+      const data = await sbFetch('/records?select=*&vehicle_id=eq.' + encodeURIComponent(vehicleId));
       return data.map(r => ({ id: r.id, type: r.type, date: r.date, km: r.km, description: r.description, cost: r.cost, liters: r.liters }));
     }
     async function upsertVehicle(v) {
-      const { error } = await sb.from('vehicles').upsert({
-        id: v.id, plate: v.plate, brand: v.brand, model: v.model || null,
-        year: v.year || null, km: v.km || 0, created_at: v.createdAt,
-        policy_number: v.policyNumber || null, policy_start: v.policyStart || null, policy_end: v.policyEnd || null,
+      await sbFetch('/vehicles', {
+        method: 'POST',
+        headers: { 'Prefer': 'resolution=merge-duplicates' },
+        body: JSON.stringify({
+          id: v.id, plate: v.plate, brand: v.brand, model: v.model || null,
+          year: v.year || null, km: v.km || 0, created_at: v.createdAt,
+          policy_number: v.policyNumber || null, policy_start: v.policyStart || null, policy_end: v.policyEnd || null,
+        }),
       });
-      if (error) throw error;
     }
     async function deleteVehicleRow(id) {
-      const { error } = await sb.from('vehicles').delete().eq('id', id);
-      if (error) throw error;
+      await sbFetch('/vehicles?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
     }
     async function insertRecord(vehicleId, r) {
-      const { error } = await sb.from('records').insert({
-        id: r.id, vehicle_id: vehicleId, type: r.type, date: r.date,
-        km: r.km === '' ? null : r.km, description: r.description || null,
-        cost: r.cost || 0, liters: r.liters === '' ? null : r.liters,
+      await sbFetch('/records', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: r.id, vehicle_id: vehicleId, type: r.type, date: r.date,
+          km: r.km === '' ? null : r.km, description: r.description || null,
+          cost: r.cost || 0, liters: r.liters === '' ? null : r.liters,
+        }),
       });
-      if (error) throw error;
     }
     async function deleteRecordRow(id) {
-      const { error } = await sb.from('records').delete().eq('id', id);
-      if (error) throw error;
+      await sbFetch('/records?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
     }
 
     // ---------------------------------------------------------
@@ -777,12 +798,11 @@
     });
 
     // ---------------------------------------------------------
-    // Realtime — refleja cambios hechos desde otro dispositivo
+    // Refresco periódico — refleja cambios hechos desde otro dispositivo
     // ---------------------------------------------------------
-    sb.channel('flotilla-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'vehicles' }, () => { if (!state.loading) refreshAll(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, () => { if (!state.loading) refreshAll(); })
-      .subscribe();
+    setInterval(() => {
+      if (!state.loading && document.visibilityState === 'visible' && !state.showAddVehicle && !state.showAddRecord) refreshAll();
+    }, 20000);
 
     // ---------------------------------------------------------
     // Init
