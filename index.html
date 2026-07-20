@@ -257,7 +257,7 @@
     }
     async function loadRecordsFor(vehicleId) {
       const data = await sbFetch('/records?select=*&vehicle_id=eq.' + encodeURIComponent(vehicleId));
-      return data.map(r => ({ id: r.id, type: r.type, date: r.date, km: r.km, description: r.description, cost: r.cost, liters: r.liters }));
+      return data.map(r => ({ id: r.id, type: r.type, date: r.date, km: r.km, description: r.description, cost: r.cost, liters: r.liters, workshopName: r.workshop_name, workshopPhone: r.workshop_phone }));
     }
     async function upsertVehicle(v) {
       await sbFetch('/vehicles', {
@@ -280,6 +280,7 @@
           id: r.id, vehicle_id: vehicleId, type: r.type, date: r.date,
           km: r.km === '' ? null : r.km, description: r.description || null,
           cost: r.cost || 0, liters: r.liters === '' ? null : r.liters,
+          workshop_name: r.workshopName || null, workshop_phone: r.workshopPhone || null,
         }),
       });
     }
@@ -303,6 +304,7 @@
       calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
       car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
       shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+      phone: '<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465a2 2 0 0 1 2.226-.607l4.048 1.62a2 2 0 0 1 1.202 2.147c-.213 1.281-.804 2.485-1.918 3.286-1.116.807-2.478 1.15-3.945.982-2.936-.337-6.014-1.876-8.577-4.438-2.562-2.563-4.101-5.64-4.438-8.577-.169-1.467.175-2.83.982-3.945.801-1.114 2.005-1.705 3.286-1.918a2 2 0 0 1 2.147 1.202l1.62 4.048a2 2 0 0 1-.607 2.226l-.465.355a1 1 0 0 0-.303 1.213 12 12 0 0 0 4.174 4.174z"/>',
     };
     function icon(name, size) {
       size = size || 16;
@@ -529,6 +531,8 @@
           (r.km ? '<span class="mono record-km">' + Number(r.km).toLocaleString('es-MX') + ' km</span>' : '') +
           '<span class="record-desc">' + (r.description ? esc(r.description) : '<span class="muted">Sin descripción</span>') + '</span>' +
           (r.liters ? '<span class="mono record-liters">' + r.liters + ' L</span>' : '') +
+          (r.workshopName ? '<span class="record-liters">' + icon('wrench', 12) + ' ' + esc(r.workshopName) + '</span>' : '') +
+          (r.workshopPhone ? '<span class="mono record-liters">' + icon('phone', 12) + ' ' + esc(r.workshopPhone) + '</span>' : '') +
           '<span class="mono record-cost">' + currency(r.cost) + '</span>' +
           (confirming ?
             '<span class="confirm-row"><button class="btn-danger-sm" data-action="delete-record" data-id="' + r.id + '" data-vehicle="' + vehicleId + '">Sí</button>' +
@@ -576,6 +580,7 @@
           icon(conf.icon, 16) + '<span>' + conf.label + '</span></button>';
       }).join('');
       const litersDisplay = recordFormType === 'combustible' ? 'flex' : 'none';
+      const workshopDisplay = recordFormType === 'reparacion' ? 'grid' : 'none';
       const descPlaceholder = recordFormType === 'combustible' ? 'Gasolinera / tipo de combustible' : 'Qué se hizo';
       return (
         '<div class="modal-backdrop" id="record-modal-backdrop"><div class="modal-panel">' +
@@ -588,6 +593,10 @@
               '<label class="field"><span>Kilometraje</span><input id="r-km" type="number" class="input-field mono" placeholder="45230" value="' + (v && v.km ? v.km : '') + '" /></label>' +
             '</div>' +
             '<label class="field"><span>Descripción</span><input id="r-desc" class="input-field" placeholder="' + descPlaceholder + '" /></label>' +
+            '<div class="field-row-2" id="r-workshop-fields" style="display:' + workshopDisplay + '">' +
+              '<label class="field"><span>Nombre del taller o mecánico</span><input id="r-workshop-name" class="input-field" placeholder="Taller Hernández" /></label>' +
+              '<label class="field"><span>Teléfono taller o mecánico</span><input id="r-workshop-phone" type="tel" class="input-field mono" placeholder="55 1234 5678" /></label>' +
+            '</div>' +
             '<div class="field-row-2">' +
               '<label class="field"><span>Costo (MXN) *</span><input id="r-cost" type="number" class="input-field mono" placeholder="850" /></label>' +
               '<label class="field" id="r-liters-field" style="display:' + litersDisplay + '"><span>Litros</span><input id="r-liters" type="number" class="input-field mono" placeholder="40" /></label>' +
@@ -635,6 +644,8 @@
       }
       const litersField = document.getElementById('r-liters-field');
       if (litersField) litersField.style.display = type === 'combustible' ? 'flex' : 'none';
+      const workshopFields = document.getElementById('r-workshop-fields');
+      if (workshopFields) workshopFields.style.display = type === 'reparacion' ? 'grid' : 'none';
       const descInput = document.getElementById('r-desc');
       if (descInput) descInput.placeholder = type === 'combustible' ? 'Gasolinera / tipo de combustible' : 'Qué se hizo';
     }
@@ -720,6 +731,8 @@
       const desc = document.getElementById('r-desc').value.trim();
       const litersInput = document.getElementById('r-liters');
       const liters = litersInput ? litersInput.value : '';
+      const workshopNameInput = document.getElementById('r-workshop-name');
+      const workshopPhoneInput = document.getElementById('r-workshop-phone');
       const record = {
         id: uid(),
         type: recordFormType,
@@ -728,6 +741,8 @@
         description: desc,
         cost: Number(cost) || 0,
         liters: (recordFormType === 'combustible' && liters) ? Number(liters) : '',
+        workshopName: (recordFormType === 'reparacion' && workshopNameInput) ? workshopNameInput.value.trim() : '',
+        workshopPhone: (recordFormType === 'reparacion' && workshopPhoneInput) ? workshopPhoneInput.value.trim() : '',
       };
       try {
         await insertRecord(vehicleId, record);
