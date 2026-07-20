@@ -381,6 +381,25 @@
     let detailUI = { confirmDeleteVehicle: false, editingKm: false, confirmingRecordId: null };
     let recordFormType = 'servicio';
 
+    // ---------------------------------------------------------
+    // PIN gate — editar/borrar requiere PIN; agregar queda libre.
+    // Esto es un candado de interfaz, no de base de datos: el PIN
+    // vive en el código fuente y es visible para quien lo inspeccione.
+    // ---------------------------------------------------------
+    const ADMIN_PIN = '110508';
+    let pinUnlocked = false;
+    function requirePin(callback) {
+      if (pinUnlocked) { callback(); return; }
+      const input = window.prompt('PIN requerido para editar o borrar:');
+      if (input === null) return;
+      if (input === ADMIN_PIN) {
+        pinUnlocked = true;
+        callback();
+      } else {
+        window.alert('PIN incorrecto.');
+      }
+    }
+
     function resetDetailUI() { detailUI = { confirmDeleteVehicle: false, editingKm: false, confirmingRecordId: null }; }
 
     async function refreshAll() {
@@ -845,16 +864,16 @@
         case 'submit-add-vehicle': submitAddVehicle(); break;
         case 'select-vehicle': selectVehicle(el.dataset.id); break;
         case 'back': state.selectedId = null; resetDetailUI(); render(); break;
-        case 'toggle-confirm-delete-vehicle': detailUI.confirmDeleteVehicle = true; render(); break;
+        case 'toggle-confirm-delete-vehicle': requirePin(() => { detailUI.confirmDeleteVehicle = true; render(); }); break;
         case 'cancel-confirm-delete-vehicle': detailUI.confirmDeleteVehicle = false; render(); break;
         case 'delete-vehicle': deleteVehicle(el.dataset.id); break;
-        case 'start-edit-km': detailUI.editingKm = true; render(); break;
+        case 'start-edit-km': requirePin(() => { detailUI.editingKm = true; render(); }); break;
         case 'submit-km': submitKm(el.dataset.id); break;
         case 'open-add-record': recordFormType = 'servicio'; state.showAddRecord = true; render(); break;
         case 'close-add-record': state.showAddRecord = false; render(); break;
         case 'submit-add-record': submitAddRecord(el.dataset.id); break;
         case 'select-record-type': selectRecordType(el.dataset.type); break;
-        case 'confirm-delete-record': detailUI.confirmingRecordId = el.dataset.id; render(); break;
+        case 'confirm-delete-record': requirePin(() => { detailUI.confirmingRecordId = el.dataset.id; render(); }); break;
         case 'cancel-delete-record': detailUI.confirmingRecordId = null; render(); break;
         case 'delete-record': deleteRecord(el.dataset.vehicle, el.dataset.id); break;
       }
