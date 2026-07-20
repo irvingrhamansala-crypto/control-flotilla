@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Control de Flotilla</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚚</text></svg>" />
+<style>
+  :root {
+    --bg: #14171c;
+    --panel: #1d222a;
+    --panel-2: #242a34;
+    --line: #333c49;
+    --text: #eceef1;
+    --muted: #8a93a3;
+    --amber: #f2a93b;
+    --amber-dim: #6b5427;
+    --teal: #3fa796;
+    --teal-dim: #1f4d45;
+    --red: #d6584a;
+    --red-dim: #5a2a24;
+    --font-display: 'Bahnschrift', 'Segoe UI Semibold', 'Helvetica Neue Condensed', 'Arial Narrow', sans-serif;
+    --font-body: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: 'Cascadia Code', 'Consolas', 'SF Mono', Menlo, ui-monospace, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+  }
+
+  ::selection { background: var(--amber); color: #14171c; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+
+  .f-display { font-family: var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; font-weight: 700; }
+  .mono { font-family: var(--font-mono); }
+  .muted { color: var(--muted); }
+
+  .page-wrap { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  button { font-family: inherit; font-size: inherit; }
+  svg { display: block; }
+
+  .eyebrow { color: var(--amber); font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.15em; margin-bottom: 4px; }
+
+  .cloud-tag {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--teal);
+    background: var(--teal-dim); border-radius: 999px; padding: 3px 9px; margin-left: 10px; vertical-align: middle;
+  }
+
+  .error-banner {
+    background: var(--red-dim); border: 1px solid var(--red); color: #ffd9d3;
+    padding: 10px 14px; border-radius: 8px; margin-bottom: 16px;
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .error-banner button { background: none; border: none; color: #ffd9d3; cursor: pointer; padding: 2px; }
+
+  .btn-primary {
+    background: var(--amber); color: #1a1400; font-weight: 600; border: none;
+    display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+    border-radius: 8px; padding: 10px 16px; transition: filter 0.15s ease;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; filter: none; }
+
+  .btn-ghost {
+    background: transparent; border: 1px solid var(--line); color: var(--text);
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    border-radius: 7px; padding: 8px 12px; transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .btn-ghost:hover { border-color: var(--amber); background: rgba(242,169,59,0.06); }
+
+  .btn-danger {
+    background: var(--red); color: #fff; border: none; border-radius: 6px;
+    padding: 7px 12px; font-size: 13px; cursor: pointer;
+  }
+  .btn-danger-sm { background: var(--red); color: #fff; border: none; border-radius: 5px; padding: 4px 9px; font-size: 12px; cursor: pointer; }
+  .btn-ghost-sm { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 5px; padding: 4px 9px; font-size: 12px; cursor: pointer; }
+
+  .icon-btn { background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px; display: inline-flex; }
+  .icon-btn:hover { color: var(--text); }
+
+  .input-field {
+    background: var(--bg); border: 1px solid var(--line); color: var(--text);
+    border-radius: 6px; padding: 9px 11px; font-family: var(--font-body); font-size: 14px; width: 100%;
+  }
+  .input-field.mono { font-family: var(--font-mono); }
+  .input-field:focus { outline: none; border-color: var(--amber); }
+  .input-field::placeholder { color: var(--muted); }
+
+  [data-action]:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  .loading-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 140px 0; color: var(--muted); gap: 12px; }
+  .spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--amber); animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Dashboard */
+  .dash-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 28px; flex-wrap: wrap; gap: 14px; }
+  .dash-title { font-size: 30px; margin: 0; }
+
+  .vehicle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+
+  .empty-state, .empty-records {
+    border: 1px dashed var(--line); border-radius: 12px; padding: 60px 20px; text-align: center; color: var(--muted);
+  }
+  .empty-records { border-radius: 10px; padding: 40px 20px; font-size: 14px; }
+  .empty-title { margin: 0 0 4px; font-size: 15px; color: var(--text); }
+  .empty-sub { margin: 0; font-size: 13px; }
+
+  .plate-card {
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+    border: 1px solid var(--line); border-radius: 10px; position: relative;
+    padding: 18px 16px 14px; cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .plate-card:hover { transform: translateY(-2px); border-color: var(--amber); }
+  .plate-card::before, .plate-card::after {
+    content: ''; position: absolute; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--line); top: 10px;
+  }
+  .plate-card::before { left: 10px; }
+  .plate-card::after { right: 10px; }
+
+  .plate-number { font-family: var(--font-mono); font-size: 20px; font-weight: 600; letter-spacing: 0.06em; color: var(--amber); margin-bottom: 2px; }
+  .plate-sub { font-size: 14px; color: var(--text); margin-bottom: 14px; }
+  .plate-km { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .plate-km .mono { color: var(--text); }
+  .plate-status { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+
+  .badge-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .status-line { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+  .status-label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .status-value { display: flex; align-items: center; gap: 6px; }
+  .status-value .mono { color: var(--text); }
+
+  /* Detail */
+  .back-btn { margin-bottom: 20px; }
+  .detail-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px; margin-bottom: 22px; }
+  .detail-plate { font-size: 26px; font-weight: 600; color: var(--amber); letter-spacing: 0.06em; }
+  .detail-title { font-size: 22px; }
+  .detail-actions { display: flex; gap: 8px; }
+  .confirm-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .confirm-text { font-size: 13px; color: var(--red); }
+
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 26px; }
+  .summary-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 13px 14px; }
+  .summary-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .summary-value { font-size: 16px; font-weight: 600; color: var(--text); }
+  .summary-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .km-edit-trigger { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .km-edit-row { display: flex; gap: 6px; }
+  .km-edit-row .input-field { padding: 4px 8px; font-size: 15px; }
+  .km-edit-row .btn-primary { padding: 4px 10px; border-radius: 5px; font-size: 12px; }
+
+  .bitacora-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .bitacora-title { font-size: 17px; margin: 0; color: var(--muted); }
+
+  .record-list { display: flex; flex-direction: column; gap: 8px; }
+  .record-row {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 13px 15px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  .type-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .record-date { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
+  .record-km { font-size: 13px; color: var(--muted); }
+  .record-desc { font-size: 13.5px; flex: 1; min-width: 140px; }
+  .record-liters { font-size: 12.5px; color: var(--muted); }
+  .record-cost { font-size: 14px; font-weight: 600; color: var(--amber); }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(10,12,15,0.7);
+    display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .modal-panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    max-width: 480px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 22px;
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .modal-header h2 { font-size: 18px; margin: 0; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+  .form-col { display: flex; flex-direction: column; gap: 12px; }
+  .field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); }
+
+  .type-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .type-tab {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 10px 6px; border-radius: 8px; cursor: pointer; border: 1px solid var(--line);
+    background: var(--bg); color: var(--muted);
+  }
+  .type-tab span { font-size: 11.5px; font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plate-card { transition: none; }
+    .spinner { animation: none; border-top-color: var(--line); }
+  }
+</style>
+</head>
+<body>
+  <div class="page-wrap">
+    <div id="app"></div>
+  </div>
+  <div id="modal-root"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script>
+    // ---------------------------------------------------------
+    // Supabase — datos en la nube, accesibles desde cualquier dispositivo
+    // ---------------------------------------------------------
+    const SUPABASE_URL = 'https://mztwrylnzrplmzjsxtfe.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_iuWjP5QjoCKhokXXnp438Q_A_9T7vs_';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    async function loadVehicles() {
+      const { data, error } = await sb.from('vehicles').select('*').order('created_at', { ascending: true });
+      if (error) throw error;
+      return data.map(v => ({ id: v.id, plate: v.plate, brand: v.brand, model: v.model, year: v.year, km: v.km, createdAt: v.created_at }));
+    }
+    async function loadRecordsFor(vehicleId) {
+      const { data, error } = await sb.from('records').select('*').eq('vehicle_id', vehicleId);
+      if (error) throw error;
+      return data.map(r => ({ id: r.id, type: r.type, date: r.date, km: r.km, description: r.description, cost: r.cost, liters: r.liters }));
+    }
+    async function upsertVehicle(v) {
+      const { error } = await sb.from('vehicles').upsert({
+        id: v.id, plate: v.plate, brand: v.brand, model: v.model || null,
+        year: v.year || null, km: v.km || 0, created_at: v.createdAt,
+      });
+      if (error) throw error;
+    }
+    async function deleteVehicleRow(id) {
+      const { error } = await sb.from('vehicles').delete().eq('id', id);
+      if (error) throw error;
+    }
+    async function insertRecord(vehicleId, r) {
+      const { error } = await sb.from('records').insert({
+        id: r.id, vehicle_id: vehicleId, type: r.type, date: r.date,
+        km: r.km === '' ? null : r.km, description: r.description || null,
+        cost: r.cost || 0, liters: r.liters === '' ? null : r.liters,
+      });
+      if (error) throw error;
+    }
+    async function deleteRecordRow(id) {
+      const { error } = await sb.from('records').delete().eq('id', id);
+      if (error) throw error;
+    }
+
+    // ---------------------------------------------------------
+    // Icons (lucide, inlined)
+    // ---------------------------------------------------------
+    const ICONS = {
+      plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+      x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+      wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/>',
+      fuel: '<path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0v-6.998a2 2 0 0 0-.59-1.42L18 5"/><path d="M14 21V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v16"/><path d="M2 21h13"/><path d="M3 9h11"/>',
+      clipboardCheck: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+      trash2: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+      pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+      arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+      gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
+      calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+      car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+    };
+    function icon(name, size) {
+      size = size || 16;
+      return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0">' + ICONS[name] + '</svg>';
+    }
+
+    const RECORD_TYPES = {
+      servicio: { label: 'Servicio', icon: 'clipboardCheck', color: 'var(--teal)', dim: 'var(--teal-dim)' },
+      reparacion: { label: 'Reparación', icon: 'wrench', color: 'var(--amber)', dim: 'var(--amber-dim)' },
+      combustible: { label: 'Combustible', icon: 'fuel', color: '#7fb0e0', dim: '#233247' },
+    };
+
+    // ---------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function currency(n) {
+      return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(n || 0);
+    }
+    function fmtDate(d) {
+      if (!d) return '—';
+      const dt = new Date(d + 'T00:00:00');
+      return dt.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+    function daysSince(d) {
+      if (!d) return null;
+      return Math.floor((Date.now() - new Date(d + 'T00:00:00').getTime()) / 86400000);
+    }
+    function statusColor(days) {
+      if (days === null) return 'var(--red)';
+      if (days <= 30) return 'var(--teal)';
+      if (days <= 90) return 'var(--amber)';
+      return 'var(--red)';
+    }
+    function uid() {
+      return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    }
+
+    // ---------------------------------------------------------
+    // State
+    // ---------------------------------------------------------
+    let state = { loading: true, vehicles: [], recordsMap: {}, selectedId: null, showAddVehicle: false, showAddRecord: false, errorMsg: '' };
+    let detailUI = { confirmDeleteVehicle: false, editingKm: false, confirmingRecordId: null };
+    let recordFormType = 'servicio';
+
+    function resetDetailUI() { detailUI = { confirmDeleteVehicle: false, editingKm: false, confirmingRecordId: null }; }
+
+    async function refreshAll() {
+      try {
+        const vehicles = await loadVehicles();
+        const entries = await Promise.all(vehicles.map(async v => [v.id, await loadRecordsFor(v.id)]));
+        const map = {};
+        entries.forEach(([id, recs]) => { map[id] = recs; });
+        state.vehicles = vehicles;
+        state.recordsMap = map;
+        state.loading = false;
+        render();
+      } catch (e) {
+        state.errorMsg = 'No se pudieron cargar los datos. Revisa tu conexión.';
+        state.loading = false;
+        render();
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Render
+    // ---------------------------------------------------------
+    function render() {
+      const app = document.getElementById('app');
+      if (state.loading) {
+        app.innerHTML = '<div class="loading-screen"><div class="spinner"></div><span class="mono">Cargando flotilla…</span></div>';
+        document.getElementById('modal-root').innerHTML = '';
+        return;
+      }
+      app.innerHTML = renderErrorBanner() + (state.selectedId ? renderDetail() : renderDashboard());
+
+      let modalHtml = '';
+      if (state.showAddVehicle) modalHtml += renderVehicleModal();
+      if (state.showAddRecord) modalHtml += renderRecordModal();
+      document.getElementById('modal-root').innerHTML = modalHtml;
+
+      attachModalBackdropHandlers();
+      if (state.showAddVehicle) {
+        wireVehicleFormValidation();
+        const f = document.getElementById('f-plate');
+        if (f) f.focus();
+      }
+      if (state.showAddRecord) wireRecordFormValidation();
+      if (detailUI.editingKm) {
+        const inp = document.getElementById('km-input');
+        if (inp) { inp.focus(); inp.select(); }
+      }
+    }
+
+    function renderErrorBanner() {
+      if (!state.errorMsg) return '';
+      return '<div class="error-banner"><span>' + esc(state.errorMsg) + '</span>' +
+        '<button data-action="dismiss-error" aria-label="Cerrar">' + icon('x', 16) + '</button></div>';
+    }
+
+    function renderDashboard() {
+      const body = state.vehicles.length === 0 ? renderEmptyState() :
+        '<div class="vehicle-grid">' + state.vehicles.map(renderVehicleCard).join('') + '</div>';
+      return (
+        '<header class="dash-header">' +
+          '<div><div class="eyebrow">CONTROL DE FLOTILLA <span class="cloud-tag">☁ en la nube</span></div>' +
+          '<h1 class="f-display dash-title">Vehículos de la empresa</h1></div>' +
+          '<button class="btn-primary" data-action="open-add-vehicle">' + icon('plus', 17) + ' Agregar vehículo</button>' +
+        '</header>' + body
+      );
+    }
+
+    function renderEmptyState() {
+      return '<div class="empty-state">' + icon('car', 30) +
+        '<p class="empty-title">Todavía no hay vehículos registrados.</p>' +
+        '<p class="empty-sub">Agrega el primero para empezar a llevar su control.</p></div>';
+    }
+
+    function renderVehicleCard(v) {
+      const records = state.recordsMap[v.id] || [];
+      const lastService = records.filter(r => r.type === 'servicio').sort((a, b) => b.date.localeCompare(a.date))[0];
+      const lastFuel = records.filter(r => r.type === 'combustible').sort((a, b) => b.date.localeCompare(a.date))[0];
+      const svcDays = lastService ? daysSince(lastService.date) : null;
+      const fuelDays = lastFuel ? daysSince(lastFuel.date) : null;
+      return (
+        '<div class="plate-card" tabindex="0" role="button" data-action="select-vehicle" data-id="' + v.id + '">' +
+          '<div class="plate-number">' + esc(v.plate || 'SIN PLACA') + '</div>' +
+          '<div class="plate-sub">' + esc(v.brand || '') + ' ' + esc(v.model || '') + (v.year ? ' · ' + esc(String(v.year)) : '') + '</div>' +
+          '<div class="plate-km">' + icon('gauge', 14) + ' <span class="mono">' + Number(v.km || 0).toLocaleString('es-MX') + ' km</span></div>' +
+          '<div class="plate-status">' +
+            renderStatusLine('clipboardCheck', 'Último servicio', lastService && lastService.date, svcDays) +
+            renderStatusLine('fuel', 'Última carga', lastFuel && lastFuel.date, fuelDays) +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function renderStatusLine(iconName, label, date, days) {
+      const color = statusColor(days);
+      return (
+        '<div class="status-line"><span class="status-label">' + icon(iconName, 13) + ' ' + label + '</span>' +
+        '<span class="status-value"><span class="badge-dot" style="background:' + color + '"></span>' +
+        '<span class="mono">' + (date ? fmtDate(date) : 'Sin registro') + '</span></span></div>'
+      );
+    }
+
+    function renderDetail() {
+      const v = state.vehicles.find(x => x.id === state.selectedId);
+      if (!v) { state.selectedId = null; return renderDashboard(); }
+      const records = state.recordsMap[v.id] || [];
+      const sorted = records.slice().sort((a, b) => b.date.localeCompare(a.date));
+      const lastService = records.filter(r => r.type === 'servicio').sort((a, b) => b.date.localeCompare(a.date))[0];
+      const lastFuel = records.filter(r => r.type === 'combustible').sort((a, b) => b.date.localeCompare(a.date))[0];
+      const totalCost = records.reduce((s, r) => s + (Number(r.cost) || 0), 0);
+
+      const actions = detailUI.confirmDeleteVehicle ?
+        ('<span class="confirm-row"><span class="confirm-text">¿Eliminar y borrar su historial?</span>' +
+         '<button class="btn-danger" data-action="delete-vehicle" data-id="' + v.id + '">Sí, eliminar</button>' +
+         '<button class="btn-ghost" data-action="cancel-confirm-delete-vehicle">Cancelar</button></span>') :
+        ('<button class="btn-ghost" data-action="toggle-confirm-delete-vehicle">' + icon('trash2', 14) + ' Eliminar vehículo</button>');
+
+      const kmBlock = detailUI.editingKm ?
+        ('<div class="km-edit-row"><input type="number" id="km-input" class="input-field mono" value="' + (v.km || '') + '" />' +
+         '<button class="btn-primary" data-action="submit-km" data-id="' + v.id + '">OK</button></div>') :
+        ('<div class="summary-value"><span class="km-edit-trigger" data-action="start-edit-km">' +
+         Number(v.km || 0).toLocaleString('es-MX') + ' km ' + icon('pencil', 11) + '</span></div>');
+
+      return (
+        '<button class="btn-ghost back-btn" data-action="back">' + icon('arrowLeft', 15) + ' Volver a la flotilla</button>' +
+        '<div class="detail-header">' +
+          '<div><div class="detail-plate mono">' + esc(v.plate) + '</div>' +
+          '<div class="detail-title f-display">' + esc(v.brand) + ' ' + esc(v.model) + (v.year ? ' · ' + esc(String(v.year)) : '') + '</div></div>' +
+          '<div class="detail-actions">' + actions + '</div>' +
+        '</div>' +
+        '<div class="summary-grid">' +
+          '<div class="summary-card"><div class="summary-label">' + icon('gauge', 13) + ' Odómetro actual</div>' + kmBlock + '</div>' +
+          '<div class="summary-card"><div class="summary-label">' + icon('clipboardCheck', 13) + ' Último servicio</div>' +
+            '<div class="summary-value" style="color:' + statusColor(lastService ? daysSince(lastService.date) : null) + '">' +
+            (lastService ? fmtDate(lastService.date) : 'Sin registro') + '</div>' +
+            (lastService ? '<div class="summary-sub">a ' + Number(lastService.km || 0).toLocaleString('es-MX') + ' km</div>' : '') +
+          '</div>' +
+          '<div class="summary-card"><div class="summary-label">' + icon('fuel', 13) + ' Última carga</div>' +
+            '<div class="summary-value" style="color:' + statusColor(lastFuel ? daysSince(lastFuel.date) : null) + '">' +
+            (lastFuel ? fmtDate(lastFuel.date) : 'Sin registro') + '</div></div>' +
+          '<div class="summary-card"><div class="summary-label">' + icon('wrench', 13) + ' Gasto total registrado</div>' +
+            '<div class="summary-value mono">' + currency(totalCost) + '</div></div>' +
+        '</div>' +
+        '<div class="bitacora-header"><h2 class="f-display bitacora-title">Bitácora</h2>' +
+          '<button class="btn-primary" data-action="open-add-record">' + icon('plus', 15) + ' Agregar registro</button></div>' +
+        (sorted.length === 0 ?
+          '<div class="empty-records">Sin registros todavía. Agrega el primer servicio, reparación o carga de combustible.</div>' :
+          '<div class="record-list">' + sorted.map(r => renderRecordRow(r, v.id)).join('') + '</div>')
+      );
+    }
+
+    function renderRecordRow(r, vehicleId) {
+      const conf = RECORD_TYPES[r.type];
+      const confirming = detailUI.confirmingRecordId === r.id;
+      return (
+        '<div class="record-row">' +
+          '<span class="type-chip" style="background:' + conf.dim + ';color:' + conf.color + '">' + icon(conf.icon, 13) + ' ' + conf.label + '</span>' +
+          '<span class="mono record-date">' + icon('calendar', 12) + ' ' + fmtDate(r.date) + '</span>' +
+          (r.km ? '<span class="mono record-km">' + Number(r.km).toLocaleString('es-MX') + ' km</span>' : '') +
+          '<span class="record-desc">' + (r.description ? esc(r.description) : '<span class="muted">Sin descripción</span>') + '</span>' +
+          (r.liters ? '<span class="mono record-liters">' + r.liters + ' L</span>' : '') +
+          '<span class="mono record-cost">' + currency(r.cost) + '</span>' +
+          (confirming ?
+            '<span class="confirm-row"><button class="btn-danger-sm" data-action="delete-record" data-id="' + r.id + '" data-vehicle="' + vehicleId + '">Sí</button>' +
+            '<button class="btn-ghost-sm" data-action="cancel-delete-record">No</button></span>' :
+            '<button class="icon-btn" data-action="confirm-delete-record" data-id="' + r.id + '" title="Eliminar registro">' + icon('trash2', 14) + '</button>') +
+        '</div>'
+      );
+    }
+
+    function renderVehicleModal() {
+      return (
+        '<div class="modal-backdrop" id="vehicle-modal-backdrop"><div class="modal-panel">' +
+          '<div class="modal-header"><h2 class="f-display">Agregar vehículo</h2>' +
+          '<button class="icon-btn" data-action="close-add-vehicle">' + icon('x', 18) + '</button></div>' +
+          '<div class="form-col">' +
+            '<label class="field"><span>Placa *</span><input id="f-plate" class="input-field mono" placeholder="ABC-1234" /></label>' +
+            '<div class="field-row-2">' +
+              '<label class="field"><span>Marca *</span><input id="f-brand" class="input-field" placeholder="Toyota" /></label>' +
+              '<label class="field"><span>Modelo</span><input id="f-model" class="input-field" placeholder="Hilux" /></label>' +
+            '</div>' +
+            '<div class="field-row-2">' +
+              '<label class="field"><span>Año</span><input id="f-year" type="number" class="input-field mono" placeholder="2022" /></label>' +
+              '<label class="field"><span>Km actual</span><input id="f-km" type="number" class="input-field mono" placeholder="45000" /></label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="modal-actions"><button class="btn-ghost" data-action="close-add-vehicle">Cancelar</button>' +
+            '<button class="btn-primary" id="vehicle-submit-btn" disabled data-action="submit-add-vehicle">Guardar vehículo</button></div>' +
+        '</div></div>'
+      );
+    }
+
+    function renderRecordModal() {
+      const v = state.vehicles.find(x => x.id === state.selectedId);
+      const today = new Date().toISOString().slice(0, 10);
+      const tabs = Object.keys(RECORD_TYPES).map(key => {
+        const conf = RECORD_TYPES[key];
+        const active = recordFormType === key;
+        return '<button type="button" class="type-tab" data-action="select-record-type" data-type="' + key + '" ' +
+          'style="border-color:' + (active ? conf.color : 'var(--line)') + ';background:' + (active ? conf.dim : 'var(--bg)') + ';color:' + (active ? conf.color : 'var(--muted)') + '">' +
+          icon(conf.icon, 16) + '<span>' + conf.label + '</span></button>';
+      }).join('');
+      const litersDisplay = recordFormType === 'combustible' ? 'flex' : 'none';
+      const descPlaceholder = recordFormType === 'combustible' ? 'Gasolinera / tipo de combustible' : 'Qué se hizo';
+      return (
+        '<div class="modal-backdrop" id="record-modal-backdrop"><div class="modal-panel">' +
+          '<div class="modal-header"><h2 class="f-display">Nuevo registro</h2>' +
+          '<button class="icon-btn" data-action="close-add-record">' + icon('x', 18) + '</button></div>' +
+          '<div class="type-tabs" id="record-type-tabs">' + tabs + '</div>' +
+          '<div class="form-col">' +
+            '<div class="field-row-2">' +
+              '<label class="field"><span>Fecha *</span><input id="r-date" type="date" class="input-field mono" value="' + today + '" /></label>' +
+              '<label class="field"><span>Kilometraje</span><input id="r-km" type="number" class="input-field mono" placeholder="45230" value="' + (v && v.km ? v.km : '') + '" /></label>' +
+            '</div>' +
+            '<label class="field"><span>Descripción</span><input id="r-desc" class="input-field" placeholder="' + descPlaceholder + '" /></label>' +
+            '<div class="field-row-2">' +
+              '<label class="field"><span>Costo (MXN) *</span><input id="r-cost" type="number" class="input-field mono" placeholder="850" /></label>' +
+              '<label class="field" id="r-liters-field" style="display:' + litersDisplay + '"><span>Litros</span><input id="r-liters" type="number" class="input-field mono" placeholder="40" /></label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="modal-actions"><button class="btn-ghost" data-action="close-add-record">Cancelar</button>' +
+            '<button class="btn-primary" id="record-submit-btn" disabled data-action="submit-add-record" data-id="' + state.selectedId + '">Guardar registro</button></div>' +
+        '</div></div>'
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Form wiring (uncontrolled inputs — avoids full re-render on keystroke)
+    // ---------------------------------------------------------
+    function wireVehicleFormValidation() {
+      const plate = document.getElementById('f-plate');
+      const brand = document.getElementById('f-brand');
+      const btn = document.getElementById('vehicle-submit-btn');
+      function check() { btn.disabled = !(plate.value.trim() && brand.value.trim()); }
+      plate.addEventListener('input', check);
+      brand.addEventListener('input', check);
+      check();
+    }
+    function wireRecordFormValidation() {
+      const date = document.getElementById('r-date');
+      const cost = document.getElementById('r-cost');
+      const btn = document.getElementById('record-submit-btn');
+      function check() { btn.disabled = !(date.value && cost.value !== ''); }
+      date.addEventListener('input', check);
+      cost.addEventListener('input', check);
+      check();
+    }
+    function selectRecordType(type) {
+      recordFormType = type;
+      const tabsContainer = document.getElementById('record-type-tabs');
+      if (tabsContainer) {
+        Array.prototype.forEach.call(tabsContainer.querySelectorAll('.type-tab'), btn => {
+          const key = btn.dataset.type;
+          const conf = RECORD_TYPES[key];
+          const active = key === type;
+          btn.style.borderColor = active ? conf.color : 'var(--line)';
+          btn.style.background = active ? conf.dim : 'var(--bg)';
+          btn.style.color = active ? conf.color : 'var(--muted)';
+        });
+      }
+      const litersField = document.getElementById('r-liters-field');
+      if (litersField) litersField.style.display = type === 'combustible' ? 'flex' : 'none';
+      const descInput = document.getElementById('r-desc');
+      if (descInput) descInput.placeholder = type === 'combustible' ? 'Gasolinera / tipo de combustible' : 'Qué se hizo';
+    }
+
+    function attachModalBackdropHandlers() {
+      const vb = document.getElementById('vehicle-modal-backdrop');
+      if (vb) vb.addEventListener('click', e => { if (e.target === vb) { state.showAddVehicle = false; render(); } });
+      const rb = document.getElementById('record-modal-backdrop');
+      if (rb) rb.addEventListener('click', e => { if (e.target === rb) { state.showAddRecord = false; render(); } });
+    }
+
+    // ---------------------------------------------------------
+    // Actions
+    // ---------------------------------------------------------
+    function selectVehicle(id) {
+      state.selectedId = id;
+      state.showAddRecord = false;
+      resetDetailUI();
+      render();
+    }
+
+    async function submitAddVehicle() {
+      const plate = document.getElementById('f-plate').value.trim().toUpperCase();
+      const brand = document.getElementById('f-brand').value.trim();
+      const model = document.getElementById('f-model').value.trim();
+      const year = document.getElementById('f-year').value;
+      const km = document.getElementById('f-km').value;
+      if (!plate || !brand) return;
+      const newVehicle = { id: uid(), plate, brand, model, year: year ? Number(year) : '', km: km ? Number(km) : 0, createdAt: new Date().toISOString() };
+      try {
+        await upsertVehicle(newVehicle);
+        state.showAddVehicle = false;
+        state.loading = true; render();
+        await refreshAll();
+      } catch (e) {
+        state.errorMsg = 'No se pudo guardar el vehículo. Intenta de nuevo.';
+        state.loading = false;
+        render();
+      }
+    }
+
+    async function deleteVehicle(id) {
+      try {
+        await deleteVehicleRow(id);
+        if (state.selectedId === id) state.selectedId = null;
+        resetDetailUI();
+        state.loading = true; render();
+        await refreshAll();
+      } catch (e) {
+        state.errorMsg = 'No se pudo eliminar el vehículo.';
+        state.loading = false;
+        render();
+      }
+    }
+
+    async function submitKm(id) {
+      const input = document.getElementById('km-input');
+      const val = Number(input.value) || 0;
+      const v = state.vehicles.find(x => x.id === id);
+      try {
+        await upsertVehicle(Object.assign({}, v, { km: val }));
+        detailUI.editingKm = false;
+        state.loading = true; render();
+        await refreshAll();
+      } catch (e) {
+        state.errorMsg = 'No se pudo actualizar el vehículo.';
+        state.loading = false;
+        render();
+      }
+    }
+
+    async function submitAddRecord(vehicleId) {
+      const date = document.getElementById('r-date').value;
+      const cost = document.getElementById('r-cost').value;
+      if (!date || cost === '') return;
+      const km = document.getElementById('r-km').value;
+      const desc = document.getElementById('r-desc').value.trim();
+      const litersInput = document.getElementById('r-liters');
+      const liters = litersInput ? litersInput.value : '';
+      const record = {
+        id: uid(),
+        type: recordFormType,
+        date: date,
+        km: km ? Number(km) : '',
+        description: desc,
+        cost: Number(cost) || 0,
+        liters: (recordFormType === 'combustible' && liters) ? Number(liters) : '',
+      };
+      try {
+        await insertRecord(vehicleId, record);
+        const veh = state.vehicles.find(v => v.id === vehicleId);
+        if (veh && record.km && Number(record.km) > Number(veh.km || 0)) {
+          await upsertVehicle(Object.assign({}, veh, { km: record.km }));
+        }
+        state.showAddRecord = false;
+        state.loading = true; render();
+        await refreshAll();
+      } catch (e) {
+        state.errorMsg = 'No se pudo guardar el registro.';
+        state.loading = false;
+        render();
+      }
+    }
+
+    async function deleteRecord(vehicleId, recordId) {
+      try {
+        await deleteRecordRow(recordId);
+        detailUI.confirmingRecordId = null;
+        state.loading = true; render();
+        await refreshAll();
+      } catch (e) {
+        state.errorMsg = 'No se pudo eliminar el registro.';
+        state.loading = false;
+        render();
+      }
+    }
+
+    function handleAction(action, el) {
+      switch (action) {
+        case 'dismiss-error': state.errorMsg = ''; render(); break;
+        case 'open-add-vehicle': state.showAddVehicle = true; render(); break;
+        case 'close-add-vehicle': state.showAddVehicle = false; render(); break;
+        case 'submit-add-vehicle': submitAddVehicle(); break;
+        case 'select-vehicle': selectVehicle(el.dataset.id); break;
+        case 'back': state.selectedId = null; resetDetailUI(); render(); break;
+        case 'toggle-confirm-delete-vehicle': detailUI.confirmDeleteVehicle = true; render(); break;
+        case 'cancel-confirm-delete-vehicle': detailUI.confirmDeleteVehicle = false; render(); break;
+        case 'delete-vehicle': deleteVehicle(el.dataset.id); break;
+        case 'start-edit-km': detailUI.editingKm = true; render(); break;
+        case 'submit-km': submitKm(el.dataset.id); break;
+        case 'open-add-record': recordFormType = 'servicio'; state.showAddRecord = true; render(); break;
+        case 'close-add-record': state.showAddRecord = false; render(); break;
+        case 'submit-add-record': submitAddRecord(el.dataset.id); break;
+        case 'select-record-type': selectRecordType(el.dataset.type); break;
+        case 'confirm-delete-record': detailUI.confirmingRecordId = el.dataset.id; render(); break;
+        case 'cancel-delete-record': detailUI.confirmingRecordId = null; render(); break;
+        case 'delete-record': deleteRecord(el.dataset.vehicle, el.dataset.id); break;
+      }
+    }
+
+    document.body.addEventListener('click', e => {
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      handleAction(el.dataset.action, el);
+    });
+    document.body.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const el = e.target.closest('[data-action="select-vehicle"]');
+        if (el) handleAction('select-vehicle', el);
+      }
+      if (e.key === 'Escape') {
+        if (state.showAddRecord) { state.showAddRecord = false; render(); }
+        else if (state.showAddVehicle) { state.showAddVehicle = false; render(); }
+      }
+    });
+
+    // ---------------------------------------------------------
+    // Realtime — refleja cambios hechos desde otro dispositivo
+    // ---------------------------------------------------------
+    sb.channel('flotilla-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'vehicles' }, () => { if (!state.loading) refreshAll(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, () => { if (!state.loading) refreshAll(); })
+      .subscribe();
+
+    // ---------------------------------------------------------
+    // Init
+    // ---------------------------------------------------------
+    render();
+    refreshAll();
+  </script>
+</body>
+</html>
